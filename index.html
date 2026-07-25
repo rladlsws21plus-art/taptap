@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>10초 광클 연타 게임</title>
+    <style>
+        /* 기본 레이아웃 */
+        body {
+            font-family: 'Arial', 'Noto Sans KR', sans-serif;
+            background-color: #0f172a;
+            color: white;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            user-select: none;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 26px;
+        }
+
+        /* 게임 상태판 */
+        #dashboard {
+            display: flex;
+            justify-content: space-between;
+            width: 300px;
+            margin-bottom: 20px;
+            background-color: #1e293b;
+            padding: 15px 25px;
+            border-radius: 15px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            box-sizing: border-box;
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+
+        .stat-title {
+            font-size: 14px;
+            color: #94a3b8;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #38bdf8;
+        }
+
+        /* 메인 광클 터치 버튼 */
+        #click-btn {
+            width: 280px;
+            height: 280px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ef4444, #991b1b);
+            border: 8px solid #f87171;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.5), inset 0 -10px 15px rgba(0,0,0,0.4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation; /* 모바일 터치 지연 100% 제거 */
+            transition: transform 0.05s ease;
+        }
+
+        #click-btn:active {
+            transform: scale(0.92);
+            background: linear-gradient(135deg, #dc2626, #7f1d1d);
+        }
+
+        #btn-text {
+            font-size: 32px;
+            font-weight: bold;
+            text-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+
+        #btn-subtext {
+            font-size: 14px;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+
+        /* 결과 화면 */
+        #result-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0, 0, 0, 0.85);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal-content {
+            background-color: #1e293b;
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            border: 2px solid #3b82f6;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+        }
+
+        .result-score {
+            font-size: 48px;
+            font-weight: bold;
+            color: #facc15;
+            margin: 15px 0;
+        }
+
+        .result-cps {
+            font-size: 18px;
+            color: #94a3b8;
+            margin-bottom: 20px;
+        }
+
+        .restart-btn {
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 25px;
+            background-color: #3b82f6;
+            color: white;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🔥 10초 핑거 광클 게임</h1>
+
+    <!-- 계측판 -->
+    <div id="dashboard">
+        <div class="stat-box">
+            <div class="stat-title">남은 시간</div>
+            <div class="stat-value" id="timer-display">10.0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-title">터치 수</div>
+            <div class="stat-value" id="score-display">0</div>
+        </div>
+    </div>
+
+    <!-- 터치 영역 -->
+    <div id="click-btn">
+        <div id="btn-text">START!</div>
+        <div id="btn-subtext">터치하여 시작</div>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div id="result-modal">
+        <div class="modal-content">
+            <h2>🎉 결과 발표!</h2>
+            <div class="result-score" id="final-score">0회</div>
+            <div class="result-cps" id="final-cps">초당 0.0회 연타</div>
+            <div id="final-grade" style="font-size: 20px; margin-bottom: 20px;"></div>
+            <button class="restart-btn" onclick="resetGame()">다시 도전하기</button>
+        </div>
+    </div>
+
+    <script>
+        const clickBtn = document.getElementById('click-btn');
+        const btnText = document.getElementById('btn-text');
+        const btnSubtext = document.getElementById('btn-subtext');
+        const timerDisplay = document.getElementById('timer-display');
+        const scoreDisplay = document.getElementById('score-display');
+        const resultModal = document.getElementById('result-modal');
+        const finalScore = document.getElementById('final-score');
+        const finalCps = document.getElementById('final-cps');
+        const finalGrade = document.getElementById('final-grade');
+
+        let gameState = 'IDLE'; // IDLE, COUNTDOWN, PLAYING, END
+        let score = 0;
+        let timeRemaining = 10.0;
+        let timerInterval = null;
+
+        // 모바일 다중 손가락 터치 완벽 지원 (pointerdown)
+        clickBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+
+            if (gameState === 'IDLE') {
+                startCountdown();
+            } else if (gameState === 'PLAYING') {
+                score++;
+                scoreDisplay.innerText = score;
+            }
+        });
+
+        // 3초 카운트다운
+        function startCountdown() {
+            gameState = 'COUNTDOWN';
+            let count = 3;
+            btnSubtext.innerText = '준비하세요!';
+
+            const countdownInterval = setInterval(() => {
+                if (count > 0) {
+                    btnText.innerText = count;
+                    count--;
+                } else {
+                    clearInterval(countdownInterval);
+                    startGaming();
+                }
+            }, 600);
+        }
+
+        // 10초 제한시간 측정 시작
+        function startGaming() {
+            gameState = 'PLAYING';
+            btnText.innerText = '광클!!!';
+            btnSubtext.innerText = '손가락을 멈추지 마세요!';
+            score = 0;
+            scoreDisplay.innerText = 0;
+
+            const startTime = performance.now();
+            const duration = 10000; // 10초
+
+            timerInterval = setInterval(() => {
+                const elapsed = performance.now() - startTime;
+                const remaining = Math.max(0, (duration - elapsed) / 1000);
+                timerDisplay.innerText = remaining.toFixed(1);
+
+                if (remaining <= 0) {
+                    clearInterval(timerInterval);
+                    endGame();
+                }
+            }, 50);
+        }
+
+        // 게임 종료 및 등급 판정
+        function endGame() {
+            gameState = 'END';
+            timerDisplay.innerText = '0.0';
+
+            const cps = (score / 10).toFixed(1); // 초당 클릭 수
+            finalScore.innerText = `${score} 회`;
+            finalCps.innerText = `초당 평균 ${cps}회 터치`;
+
+            // 등급 평가
+            let grade = '';
+            if (score >= 90) grade = '👽 신의 손가락 (마하급 속도!)';
+            else if (score >= 70) grade = '⚡ 빛의 연타 마스터!';
+            else if (score >= 50) grade = '🔥 훌륭한 순발력!';
+            else grade = '🐢 손가락 풀고 다시 도전!';
+
+            finalGrade.innerText = grade;
+            resultModal.style.display = 'flex';
+        }
+
+        // 게임 재셋
+        function resetGame() {
+            resultModal.style.display = 'none';
+            gameState = 'IDLE';
+            score = 0;
+            timerDisplay.innerText = '10.0';
+            scoreDisplay.innerText = '0';
+            btnText.innerText = 'START!';
+            btnSubtext.innerText = '터치하여 시작';
+        }
+    </script>
+
+</body>
+</html>
